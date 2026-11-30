@@ -62,7 +62,8 @@ steps:
       - go version
       - go mod verify
       - go vet ./...
-      - gofmt -l .
+      # gofmt -l exits 0 even when it lists files: fail on a non-empty list.
+      - test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
       # gcc/musl-dev needed for `go test -race` (cgo required).
       # alpine Go images ship without a C toolchain by default.
       # ~3s cold apk fetch — caching would require a custom CI image,
