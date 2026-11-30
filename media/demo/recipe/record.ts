@@ -237,7 +237,6 @@ async function recordTerminal(page: Page) {
   await typeKeys(page, `cat zond.yml`, 60)
   take.hold(300)
   await press(page, `Enter`, 3000, undefined, promptReady)
-  await page.screenshot({ path: `${takeDir}/poster.png` })
 
   // 2. Add ollama and grafana, as in zond.example.yml.
   take.mark(`nano`)
@@ -281,6 +280,8 @@ async function recordTerminal(page: Page) {
   await typeKeys(page, `curl -i localhost:8080/health/metube`, 60)
   take.hold(300)
   await press(page, `Enter`, 3500, undefined, promptReady)
+  // The poster: zond's answer under the compose output, the fullest terminal frame.
+  await page.screenshot({ path: `${takeDir}/poster.png` })
 }
 
 // --- The browser part ---------------------------------------------------------------------------

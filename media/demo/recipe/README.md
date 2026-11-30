@@ -28,7 +28,9 @@ video's timing does not depend on how busy the machine is.
    change the page is captured and given a scripted duration, and the page's animations (click
    marks, key caps) are stepped by the same clock. The one real duration is zond's 3 s timeout for
    grafana, shown by a counter that never runs ahead of the real wait. It prints when each step
-   starts (also in `.take/marks.txt`), in seconds of the finished video.
+   starts (also in `.take/marks.txt`), in seconds of the finished video. It also screenshots
+   `.take/poster.png` once zond has answered `200 OK` for metube: the fullest terminal frame,
+   showing zond's result, with no caption or pointer.
 5. `encode-take.ts` runs `encode.ts` (the shared demo-video encoder): the title card, the captions
    from `media/demo/captions.vtt`, the end card, and `media/demo/music.opus` mixed to about -28
    LUFS. It writes `demo.webm`, `demo.mp4`, `poster.webp` and `poster-640.webp`.
