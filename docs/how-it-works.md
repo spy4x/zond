@@ -24,7 +24,7 @@ No auth bypass, no password management.
 - **Bulk check** — `GET /` or `GET /health` lists all targets by name only
 - **Config-driven** — YAML file (`zond.yml` by default, falls back to `zond.yaml`) or `ZOND_TARGETS` env var
 - **Per-target timeout** — configure probe timeouts individually (ms in YAML)
-- **Parallel probes** — every target probed concurrently, fan-out bounded
+- **Parallel probes** — every target probed at once, one goroutine per target
 - **Detached probe context** — client disconnect cannot poison fan-out results
 - **Tiny image** — ~10MB distroless Docker image, single static binary
 - **Single dep** — one external library (`go.yaml.in/yaml/v3`)
@@ -51,8 +51,9 @@ process is listening but returning 5xx errors.
 
 ## Why no authentication?
 
-Zond returns only `ok` or `ko`. No data to protect, no session to steal,
-no action to perform. Adding auth would reintroduce the exact problem Zond
+A single target answers `ok` or `unreachable`; `/health` lists
+`OK <name>` or `KO <name>`. No data to protect, no session to steal, no
+action to perform. Adding auth would reintroduce the exact problem Zond
 solves. If you must, proxy it through your SSO — but the health endpoint
 itself carries zero risk.
 
