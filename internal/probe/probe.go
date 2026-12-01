@@ -61,10 +61,12 @@ func (c *Checker) Check(ctx context.Context, name, url string, timeout time.Dura
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
+	// Start the latency clock before the deadline's, so a timed-out probe
+	// never reports less than its timeout.
+	start := time.Now()
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	start := time.Now()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
 		return Result{Name: name, OK: false, Latency: time.Since(start)}
