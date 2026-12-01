@@ -213,6 +213,18 @@ func TestHandleAllPlainTextUnchangedWithoutAccept(t *testing.T) {
 	}
 }
 
+func TestHandleAllPlainTextWhenAcceptListsJSONAmongOthers(t *testing.T) {
+	for _, accept := range []string{"application/json, text/plain, */*", "application/json;q=0"} {
+		req := httptest.NewRequest(http.MethodGet, "/health", nil)
+		req.Header.Set("Accept", accept)
+		rec := httptest.NewRecorder()
+		newTestServer(t).Handler().ServeHTTP(rec, req)
+		if got := rec.Body.String(); got != "OK good\nKO bad\n" {
+			t.Errorf("Accept %q: body = %q, want the plain-text lines", accept, got)
+		}
+	}
+}
+
 func TestNotFound(t *testing.T) {
 	s := newTestServer(t)
 

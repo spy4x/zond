@@ -128,7 +128,7 @@ monitor at it. More setups: [self-hosting.md](docs/self-hosting.md).
 | `GET /health/<name>` | `200 ok`, `503 unreachable`, or `404` for an unknown name      |
 | `GET /health`, `/`   | one `OK <name>` or `KO <name>` line each; `503` if any is down |
 
-With `Accept: application/json`, each answer is JSON with the same status codes
+With exactly `Accept: application/json`, each answer is JSON with the same status codes
 and adds every target's probe latency as `latency_ms`.
 
 There is no authentication, by design: the answers carry nothing to protect.

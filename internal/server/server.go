@@ -143,10 +143,11 @@ func toJSON(res probe.Result) resultJSON {
 	return resultJSON{Name: res.Name, OK: res.OK, LatencyMS: res.Latency.Milliseconds()}
 }
 
-// wantsJSON reports whether the client asked for JSON in its Accept header.
-// Without it, the answer stays the plain text that monitors already parse.
+// wantsJSON reports whether the Accept header asks for JSON alone. A header
+// that lists other types too (an HTTP library's default) or adds parameters
+// keeps the plain text that monitors already parse.
 func wantsJSON(r *http.Request) bool {
-	return strings.Contains(r.Header.Get("Accept"), "application/json")
+	return strings.TrimSpace(r.Header.Get("Accept")) == "application/json"
 }
 
 // writeJSON writes body as JSON with 200 when ok, else 503: the same

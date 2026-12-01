@@ -21,14 +21,15 @@ KO grafana
 OK ollama
 ```
 
-No internal URLs or other details exposed. Overall status is `503` if any
+The plain-text answers expose no internal URLs or other details. Overall status is `503` if any
 target is down.
 
 ## JSON with latency
 
-Send `Accept: application/json` to any endpoint above to get the same status
-codes with a JSON body that adds each probe's duration in whole milliseconds.
-Without that header the answers stay the plain text above.
+Send exactly `Accept: application/json`, with no other types or parameters, to
+any endpoint above to get the same status codes with a JSON body that adds each
+probe's duration in whole milliseconds. Any other `Accept` header, or none, keeps
+the plain text above.
 
 ```console
 $ curl -H 'Accept: application/json' localhost:8080/health/metube
