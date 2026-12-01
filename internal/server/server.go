@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 
@@ -28,10 +27,9 @@ type Config struct {
 
 // Server is the HTTP entry point.
 type Server struct {
-	cfg      Config
-	mux      *http.ServeMux
-	byName   map[string]probe.Target
-	allOrder []string // stable display order
+	cfg    Config
+	mux    *http.ServeMux
+	byName map[string]probe.Target
 }
 
 // New constructs a Server with all routes registered.
@@ -43,9 +41,7 @@ func New(cfg Config) *Server {
 	}
 	for _, t := range cfg.Targets {
 		s.byName[t.Name] = t
-		s.allOrder = append(s.allOrder, t.Name)
 	}
-	sort.Strings(s.allOrder)
 
 	s.mux.HandleFunc("GET /health/{name}", s.handleOne)
 	s.mux.HandleFunc("GET /health", s.handleAll)

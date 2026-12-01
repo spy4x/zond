@@ -46,6 +46,12 @@ services:
           cpus: "0.1"
 ```
 
+## Rate-limit `/health` at the proxy
+
+`/health` has no login, by design, and every request probes every target. Publish zond behind a
+rate limit at your reverse proxy (Traefik's `ratelimit` middleware, nginx's `limit_req`), so a
+flood of requests cannot reach your internal services through it.
+
 ## Compile (standalone)
 
 ```bash
