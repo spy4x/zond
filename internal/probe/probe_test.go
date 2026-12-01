@@ -103,6 +103,37 @@ func TestCheckTimeout(t *testing.T) {
 	}
 }
 
+func TestCheckReportsLatency(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(50 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	res := New().Check(context.Background(), "slowish", srv.URL, time.Second)
+	if !res.OK {
+		t.Fatalf("Check = KO, want OK")
+	}
+	if res.Latency < 50*time.Millisecond || res.Latency > time.Second {
+		t.Errorf("Latency = %v, want between 50ms and 1s", res.Latency)
+	}
+}
+
+func TestCheckReportsLatencyOnTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+		time.Sleep(500 * time.Millisecond)
+	}))
+	defer srv.Close()
+
+	res := New().Check(context.Background(), "slow", srv.URL, 50*time.Millisecond)
+	if res.OK {
+		t.Fatalf("Check = OK, want KO")
+	}
+	if res.Latency < 50*time.Millisecond {
+		t.Errorf("Latency = %v, want at least the 50ms timeout", res.Latency)
+	}
+}
+
 func TestCheckDefaultTimeout(t *testing.T) {
 	// Zero timeout should fall back to DefaultTimeout instead of misbehaving.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

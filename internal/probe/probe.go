@@ -26,6 +26,9 @@ type Target struct {
 type Result struct {
 	Name string
 	OK   bool
+	// Latency is how long the probe took, from sending the request to
+	// reading the end of the response body, or to the error.
+	Latency time.Duration
 }
 
 // Checker performs HTTP GET probes against targets.
@@ -58,24 +61,31 @@ func (c *Checker) Check(ctx context.Context, name, url string, timeout time.Dura
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
+	// Start the latency clock before the deadline's, so a timed-out probe
+	// never reports less than its timeout.
+	start := time.Now()
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
-		return Result{Name: name, OK: false}
+		return Result{Name: name, OK: false, Latency: time.Since(start)}
 	}
 	req.Header.Set("User-Agent", "Zond/1.0")
 	req.Header.Set("Accept", "*/*")
 
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return Result{Name: name, OK: false}
+		return Result{Name: name, OK: false, Latency: time.Since(start)}
 	}
 	defer resp.Body.Close()
 	_ = drain(resp.Body)
 
-	return Result{Name: name, OK: resp.StatusCode >= 200 && resp.StatusCode < 400}
+	return Result{
+		Name:    name,
+		OK:      resp.StatusCode >= 200 && resp.StatusCode < 400,
+		Latency: time.Since(start),
+	}
 }
 
 // CheckAll probes every target in parallel and returns results in the
