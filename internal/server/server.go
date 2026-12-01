@@ -5,10 +5,14 @@
 //	GET /health/{name}  — check a single target; 200/503/404
 //	GET /health         — list all targets with overall 200 or 503
 //	GET /               — alias for /health
+//
+// A request with `Accept: application/json` gets the same status codes
+// with a JSON body that adds each target's probe latency in milliseconds.
 package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -74,21 +78,37 @@ func (s *Server) handleOne(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	res := s.cfg.Checker.Check(ctx, target.Name, target.URL, target.Timeout)
+	if wantsJSON(r) {
+		writeJSON(w, res.OK, toJSON(res))
+		return
+	}
 	writeProbeResult(w, res)
 }
 
-func (s *Server) handleAll(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleAll(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), overallTimeout(s.cfg.Targets))
 	defer cancel()
 
 	results := s.cfg.Checker.CheckAll(ctx, s.cfg.Targets)
 
-	var b strings.Builder
 	allOK := true
 	for _, res := range results {
 		if !res.OK {
 			allOK = false
 		}
+	}
+
+	if wantsJSON(r) {
+		body := allJSON{OK: allOK, Targets: make([]resultJSON, len(results))}
+		for i, res := range results {
+			body.Targets[i] = toJSON(res)
+		}
+		writeJSON(w, allOK, body)
+		return
+	}
+
+	var b strings.Builder
+	for _, res := range results {
 		status := "KO"
 		if res.OK {
 			status = "OK"
@@ -104,6 +124,39 @@ func (s *Server) handleAll(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}
 	_, _ = w.Write([]byte(b.String()))
+}
+
+// resultJSON is one target in a JSON answer.
+type resultJSON struct {
+	Name      string `json:"name"`
+	OK        bool   `json:"ok"`
+	LatencyMS int64  `json:"latency_ms"`
+}
+
+// allJSON is the JSON answer of GET /health and GET /.
+type allJSON struct {
+	OK      bool         `json:"ok"`
+	Targets []resultJSON `json:"targets"`
+}
+
+func toJSON(res probe.Result) resultJSON {
+	return resultJSON{Name: res.Name, OK: res.OK, LatencyMS: res.Latency.Milliseconds()}
+}
+
+// wantsJSON reports whether the client asked for JSON in its Accept header.
+// Without it, the answer stays the plain text that monitors already parse.
+func wantsJSON(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Accept"), "application/json")
+}
+
+// writeJSON writes body as JSON with 200 when ok, else 503: the same
+// status codes as the plain-text answers.
+func writeJSON(w http.ResponseWriter, ok bool, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	if !ok {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 func writeProbeResult(w http.ResponseWriter, res probe.Result) {

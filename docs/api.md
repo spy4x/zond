@@ -23,3 +23,20 @@ OK ollama
 
 No internal URLs or other details exposed. Overall status is `503` if any
 target is down.
+
+## JSON with latency
+
+Send `Accept: application/json` to any endpoint above to get the same status
+codes with a JSON body that adds each probe's duration in whole milliseconds.
+Without that header the answers stay the plain text above.
+
+```console
+$ curl -H 'Accept: application/json' localhost:8080/health/metube
+{"name":"metube","ok":true,"latency_ms":12}
+
+$ curl -H 'Accept: application/json' localhost:8080/health
+{"ok":false,"targets":[{"name":"metube","ok":true,"latency_ms":12},{"name":"grafana","ok":false,"latency_ms":5000}]}
+```
+
+A failed probe reports how long it took to fail: a timeout shows the target's
+timeout. An unknown name still answers `404` in plain text.
