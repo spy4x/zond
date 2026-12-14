@@ -13,9 +13,15 @@ Config resolution (highest priority first):
 3. `./zond.yml` in working directory (falls back to `./zond.yaml`)
 
 For `port`: `ZOND_PORT` env var overrides the YAML `port` field. Only `ZOND_TARGETS`
-short-circuits both — when it is set, the YAML file is not consulted at all.
+short-circuits both — when it is set, the YAML file is not consulted at all. The image sets no
+`ZOND_PORT`, so `port:` in `zond.yml` applies in Docker too, and `zond -healthcheck` probes the
+same resolved port.
 
-Duplicate target names are rejected at load time (env or YAML).
+Duplicate target names are rejected at load time (env or YAML). So are a `port` outside
+1–65535 (omit it for `8080`) and a negative `timeout` (omit it or use `0` for `5000`).
+
+A target may take as long as its `timeout`: the server's write timeout is sized from the slowest
+target, so a slow probe still gets its `ok` or `unreachable` answer.
 
 ## Config file
 

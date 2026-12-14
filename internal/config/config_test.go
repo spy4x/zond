@@ -149,3 +149,43 @@ func TestLoadInvalidTargetsEntry(t *testing.T) {
 		t.Fatal("expected error on malformed entry")
 	}
 }
+
+func writeYAML(t *testing.T, body string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "zond.yml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	t.Setenv("ZOND_TARGETS", "")
+	t.Setenv("ZOND_PORT", "")
+	t.Setenv("ZOND_CONFIG_PATH", path)
+}
+
+func TestLoadYAMLPortOmittedUsesDefault(t *testing.T) {
+	writeYAML(t, "targets:\n  - name: x\n    url: http://x\n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Port != DefaultPort {
+		t.Errorf("port = %d, want %d", cfg.Port, DefaultPort)
+	}
+}
+
+func TestLoadRejectsInvalidYAMLPort(t *testing.T) {
+	for _, port := range []string{"0", "-1", "70000"} {
+		t.Run(port, func(t *testing.T) {
+			writeYAML(t, "port: "+port+"\ntargets:\n  - name: x\n    url: http://x\n")
+			if _, err := Load(); err == nil {
+				t.Fatalf("expected error for port: %s", port)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsNegativeYAMLTimeout(t *testing.T) {
+	writeYAML(t, "targets:\n  - name: x\n    url: http://x\n    timeout: -1\n")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for negative timeout")
+	}
+}
