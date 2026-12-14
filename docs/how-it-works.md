@@ -52,10 +52,18 @@ process is listening but returning 5xx errors.
 ## Why no authentication?
 
 A single target answers `ok` or `unreachable`; `/health` lists
-`OK <name>` or `KO <name>`. No data to protect, no session to steal, no
-action to perform. Adding auth would reintroduce the exact problem Zond
-solves. If you must, proxy it through your SSO — but the health endpoint
-itself carries zero risk.
+`OK <name>` or `KO <name>`. A request with exactly `Accept: application/json`
+gets the same status codes with a JSON body instead: `/health/<name>` answers
+`{"name":"metube","ok":true,"latency_ms":12}`, and `/health` and `/` answer
+`{"ok":false,"targets":[...]}` with one such object per target. `latency_ms`
+is how long the probe took in whole milliseconds, reported for failed probes
+too, so a probe that timed out shows roughly its configured timeout.
+
+That is everything a caller learns: target names, up or down, and probe
+latency. No target URL or address, no upstream status code, no error text.
+No data to protect, no session to steal, no action to perform. Adding auth
+would reintroduce the exact problem Zond solves. If you must, proxy it
+through your SSO — but the health endpoint itself carries zero risk.
 
 ## Development
 
