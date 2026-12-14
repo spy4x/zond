@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -46,17 +47,20 @@ func main() {
 	}
 }
 
-// runHealthcheck opens a TCP connection to the configured port.
+// runHealthcheck opens a TCP connection to the configured port, resolved
+// the same way the server resolves it (ZOND_PORT, then YAML `port`).
 // Distroless static images don't ship curl/wget — using a binary
 // self-probe avoids baking a heavier base image just for health.
 func runHealthcheck(logger *slog.Logger) int {
-	port := os.Getenv("ZOND_PORT")
-	if port == "" {
-		port = fmt.Sprintf("%d", config.DefaultPort)
-	}
-	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, healthcheckTimeout)
+	cfg, err := config.Load()
 	if err != nil {
-		logger.Warn("healthcheck failed", slog.String("addr", "127.0.0.1:"+port), slog.Any("err", err))
+		logger.Warn("healthcheck failed", slog.Any("err", err))
+		return 1
+	}
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Port))
+	conn, err := net.DialTimeout("tcp", addr, healthcheckTimeout)
+	if err != nil {
+		logger.Warn("healthcheck failed", slog.String("addr", addr), slog.Any("err", err))
 		return 1
 	}
 	_ = conn.Close()
@@ -69,22 +73,7 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	srv := server.New(server.Config{
-		Targets: cfg.Targets,
-		Checker: probe.New(),
-		Logger:  logger,
-	})
-
-	httpSrv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           srv.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		// Worst case: single longest probe (~5s default) + parallel fan-out overhead.
-		// 15s leaves headroom for slow upstreams without holding stale connections.
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
-	}
+	httpSrv := newHTTPServer(cfg, logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -107,11 +96,31 @@ func run(logger *slog.Logger) error {
 		}
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// In-flight requests may take up to WriteTimeout; let them finish.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), httpSrv.WriteTimeout)
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}
 	logger.Info("zond stopped")
 	return nil
+}
+
+// newHTTPServer builds the server for cfg. WriteTimeout is sized from the
+// slowest target, so a probe never outlives the connection that waits for
+// its answer.
+func newHTTPServer(cfg *config.Config, logger *slog.Logger) *http.Server {
+	srv := server.New(server.Config{
+		Targets: cfg.Targets,
+		Checker: probe.New(),
+		Logger:  logger,
+	})
+	return &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.Port),
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      server.WriteTimeout(cfg.Targets),
+		IdleTimeout:       60 * time.Second,
+	}
 }

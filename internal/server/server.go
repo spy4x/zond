@@ -64,6 +64,18 @@ func overallTimeout(targets []probe.Target) time.Duration {
 	return probe.MaxTimeout(targets) + time.Second
 }
 
+// writeHeadroom is the time WriteTimeout leaves after the probes' deadline
+// for building and writing the answer.
+const writeHeadroom = 4 * time.Second
+
+// WriteTimeout returns the http.Server WriteTimeout that lets every handler
+// answer: the probe deadline (overallTimeout) plus writeHeadroom, so
+// MaxTimeout + 5s. Both handlers are bounded by overallTimeout, since
+// GET /health probes targets in parallel and GET /health/{name} probes one.
+func WriteTimeout(targets []probe.Target) time.Duration {
+	return overallTimeout(targets) + writeHeadroom
+}
+
 func (s *Server) handleOne(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	target, ok := s.byName[name]

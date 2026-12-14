@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	// DefaultPort is the HTTP listen port when ZOND_PORT is unset.
+	// DefaultPort is the HTTP listen port when neither ZOND_PORT nor YAML `port` is set.
 	DefaultPort = 8080
 
 	// DefaultConfigFilename is the primary YAML config filename.
@@ -63,8 +63,8 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	cfg.Targets = targets
-	if port > 0 {
-		cfg.Port = port
+	if port != nil {
+		cfg.Port = *port
 	}
 	// ZOND_PORT wins over YAML port for operational overrides.
 	if err := applyPort(cfg); err != nil {
@@ -127,7 +127,7 @@ func parseTargetsEnv(raw string) ([]probe.Target, error) {
 }
 
 type yamlConfig struct {
-	Port    int       `yaml:"port"`
+	Port    *int      `yaml:"port"` // nil when omitted → DefaultPort
 	Targets []yamlTgt `yaml:"targets"`
 }
 
@@ -137,34 +137,41 @@ type yamlTgt struct {
 	Timeout int    `yaml:"timeout"` // YAML unit: yamlTimeoutUnit (ms)
 }
 
-func loadYAML(path string) ([]probe.Target, int, error) {
+// loadYAML reads the targets and the optional port (nil when omitted) from path.
+func loadYAML(path string) ([]probe.Target, *int, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, 0, errors.New("no config found: set ZOND_TARGETS env var or create a zond.yml file")
+			return nil, nil, errors.New("no config found: set ZOND_TARGETS env var or create a zond.yml file")
 		}
-		return nil, 0, fmt.Errorf("read %s: %w", path, err)
+		return nil, nil, fmt.Errorf("read %s: %w", path, err)
 	}
 
 	var yc yamlConfig
 	if err := yaml.Unmarshal(data, &yc); err != nil {
-		return nil, 0, fmt.Errorf("parse %s: %w", path, err)
+		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 
+	if yc.Port != nil && (*yc.Port < 1 || *yc.Port > 65535) {
+		return nil, nil, fmt.Errorf("invalid port %d in %s: must be 1-65535", *yc.Port, path)
+	}
 	if len(yc.Targets) == 0 {
-		return nil, 0, fmt.Errorf("no targets in %s: add a 'targets' array", path)
+		return nil, nil, fmt.Errorf("no targets in %s: add a 'targets' array", path)
 	}
 
 	out := make([]probe.Target, 0, len(yc.Targets))
 	seen := make(map[string]bool)
 	for i, t := range yc.Targets {
 		if t.Name == "" || t.URL == "" {
-			return nil, 0, fmt.Errorf("target[%d] in %s: name and url are required", i, path)
+			return nil, nil, fmt.Errorf("target[%d] in %s: name and url are required", i, path)
 		}
 		if seen[t.Name] {
-			return nil, 0, fmt.Errorf("duplicate target name %q in %s", t.Name, path)
+			return nil, nil, fmt.Errorf("duplicate target name %q in %s", t.Name, path)
 		}
 		seen[t.Name] = true
+		if t.Timeout < 0 {
+			return nil, nil, fmt.Errorf("target %q in %s: timeout %d must not be negative", t.Name, path, t.Timeout)
+		}
 		timeout := probe.DefaultTimeout
 		if t.Timeout > 0 {
 			timeout = time.Duration(t.Timeout) * yamlTimeoutUnit

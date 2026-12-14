@@ -27,7 +27,8 @@ COPY --from=build /out/zond /usr/local/bin/zond
 # matching the volume mount point used in docker-compose.
 WORKDIR /app
 
-ENV ZOND_PORT=8080
+# No ENV ZOND_PORT here: it would silently override `port:` in zond.yml.
+# EXPOSE only documents the default port.
 EXPOSE 8080
 
 # Self-probe: binary connects to its own listening socket.

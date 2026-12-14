@@ -236,3 +236,46 @@ func TestNotFound(t *testing.T) {
 		t.Errorf("status = %d, want 404", rec.Code)
 	}
 }
+
+func TestWriteTimeoutCoversSlowestProbe(t *testing.T) {
+	targets := []probe.Target{
+		{Name: "fast", Timeout: time.Second},
+		{Name: "slow", Timeout: 20 * time.Second},
+	}
+	got := WriteTimeout(targets)
+	if worst := overallTimeout(targets); got <= worst {
+		t.Fatalf("WriteTimeout = %v, want more than the handler's worst case %v", got, worst)
+	}
+}
+
+// A probe that outlives its target timeout must still produce a 503 over a
+// real connection when the server uses WriteTimeout, never a dropped one.
+func TestSlowTargetAnswersOverRealServer(t *testing.T) {
+	block := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-block
+	}))
+	t.Cleanup(upstream.Close)
+	t.Cleanup(func() { close(block) })
+
+	targets := []probe.Target{{Name: "slow", URL: upstream.URL, Timeout: 300 * time.Millisecond}}
+	srv := New(Config{
+		Targets: targets,
+		Checker: probe.New(),
+		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	front := httptest.NewUnstartedServer(srv.Handler())
+	front.Config.WriteTimeout = WriteTimeout(targets)
+	front.Start()
+	t.Cleanup(front.Close)
+
+	resp, err := http.Get(front.URL + "/health/slow")
+	if err != nil {
+		t.Fatalf("connection dropped: %v", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusServiceUnavailable || string(body) != "unreachable\n" {
+		t.Fatalf("got %d %q, want 503 unreachable", resp.StatusCode, body)
+	}
+}
