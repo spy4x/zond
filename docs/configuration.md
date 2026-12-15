@@ -22,7 +22,10 @@ Duplicate target names are rejected at load time (env or YAML). So are a `port` 
 `timeout` above `3600000` (1 hour).
 
 A target may take as long as its `timeout`: the server's write timeout is sized from the slowest
-target, so a slow probe still gets its `ok` or `unreachable` answer.
+target, so a slow probe still gets its `ok` or `unreachable` answer. `GET /` and `GET /health`
+probe at most 16 targets at the same time, under an overall deadline of the slowest target's
+timeout plus 1 second — with more than 16 targets, slow early targets can leave later ones short
+of the deadline and reported `unreachable`.
 
 ## Config file
 

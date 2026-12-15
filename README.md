@@ -65,7 +65,7 @@ KO jellyfin
 - **Says nothing it doesn't have to.** Answers are `ok`, `unreachable` and
   target names. No internal URLs, no response bodies, no tokens.
 - **One URL per service.** `GET /health/<name>` for one target; `GET /health`
-  checks them all at once and lists each by name.
+  checks them in parallel (up to 16 at a time) and lists each by name.
 - **A real HTTP check.** It sends a request and reads the status, so a service
   that listens but answers `5xx` counts as down, unlike a TCP port check.
 - **Redirects are healthy.** zond never follows them: a `302` to `/login` is
