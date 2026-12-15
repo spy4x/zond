@@ -189,3 +189,27 @@ func TestLoadRejectsNegativeYAMLTimeout(t *testing.T) {
 		t.Fatal("expected error for negative timeout")
 	}
 }
+
+// A timeout past the 1-hour cap is rejected, so MaxTimeout + 5s (the server's
+// WriteTimeout) can never overflow time.Duration into a negative value.
+func TestLoadRejectsHugeYAMLTimeout(t *testing.T) {
+	for _, ms := range []string{"3600001", "9223372036854775807"} {
+		t.Run(ms, func(t *testing.T) {
+			writeYAML(t, "targets:\n  - name: x\n    url: http://x\n    timeout: "+ms+"\n")
+			if _, err := Load(); err == nil {
+				t.Fatalf("expected error for timeout: %s", ms)
+			}
+		})
+	}
+}
+
+func TestLoadAcceptsOneHourYAMLTimeout(t *testing.T) {
+	writeYAML(t, "targets:\n  - name: x\n    url: http://x\n    timeout: 3600000\n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.Targets[0].Timeout; got != time.Hour {
+		t.Errorf("Timeout = %v, want 1h", got)
+	}
+}

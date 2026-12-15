@@ -2,8 +2,10 @@ package probe
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -168,6 +170,49 @@ func TestCheckAll(t *testing.T) {
 	}
 	if !results[0].OK || results[1].OK || results[2].OK {
 		t.Errorf("results = %+v, want [OK KO KO]", results)
+	}
+}
+
+// TestCheckAllBoundsConcurrency gives CheckAll more targets than its cap and
+// checks the upstream never sees more than maxConcurrentProbes requests at
+// once, that probes still run in parallel, and that results keep input order.
+func TestCheckAllBoundsConcurrency(t *testing.T) {
+	var inFlight, peak atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+		if r.URL.Query().Get("ok") == "0" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	targets := make([]Target, 3*maxConcurrentProbes)
+	for i := range targets {
+		ok := "1"
+		if i%2 == 1 {
+			ok = "0"
+		}
+		targets[i] = Target{Name: fmt.Sprint(i), URL: srv.URL + "?ok=" + ok, Timeout: 5 * time.Second}
+	}
+	results := New().CheckAll(context.Background(), targets)
+
+	if got := peak.Load(); got > maxConcurrentProbes || got < 2 {
+		t.Errorf("peak in-flight probes = %d, want between 2 and %d", got, maxConcurrentProbes)
+	}
+	for i, r := range results {
+		if r.Name != targets[i].Name || r.OK != (i%2 == 0) {
+			t.Fatalf("results[%d] = %+v, want name %s OK=%v", i, r, targets[i].Name, i%2 == 0)
+		}
 	}
 }
 
