@@ -18,10 +18,14 @@ short-circuits both — when it is set, the YAML file is not consulted at all. T
 same resolved port.
 
 Duplicate target names are rejected at load time (env or YAML). So are a `port` outside
-1–65535 (omit it for `8080`) and a negative `timeout` (omit it or use `0` for `5000`).
+1–65535 (omit it for `8080`), a negative `timeout` (omit it or use `0` for `5000`) and a
+`timeout` above `3600000` (1 hour).
 
 A target may take as long as its `timeout`: the server's write timeout is sized from the slowest
-target, so a slow probe still gets its `ok` or `unreachable` answer.
+target, so a slow probe still gets its `ok` or `unreachable` answer. `GET /` and `GET /health`
+probe at most 16 targets at the same time, under an overall deadline of the slowest target's
+timeout plus 1 second — with more than 16 targets, slow early targets can leave later ones short
+of the deadline and reported `unreachable`.
 
 ## Config file
 

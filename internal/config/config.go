@@ -34,6 +34,11 @@ const (
 // would force consumers to learn a parser-specific format.
 const yamlTimeoutUnit = time.Millisecond
 
+// maxYAMLTimeout is the largest per-target timeout YAML may set. Anything
+// larger is rejected at startup, so the server's WriteTimeout (the largest
+// timeout + 5s) can never overflow time.Duration into a negative value.
+const maxYAMLTimeout = time.Hour
+
 // Config is the resolved Zond configuration.
 type Config struct {
 	Port    int
@@ -171,6 +176,9 @@ func loadYAML(path string) ([]probe.Target, *int, error) {
 		seen[t.Name] = true
 		if t.Timeout < 0 {
 			return nil, nil, fmt.Errorf("target %q in %s: timeout %d must not be negative", t.Name, path, t.Timeout)
+		}
+		if maxMs := int64(maxYAMLTimeout / yamlTimeoutUnit); int64(t.Timeout) > maxMs {
+			return nil, nil, fmt.Errorf("target %q in %s: timeout %d must be at most %d (1 hour)", t.Name, path, t.Timeout, maxMs)
 		}
 		timeout := probe.DefaultTimeout
 		if t.Timeout > 0 {

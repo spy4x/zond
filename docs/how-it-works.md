@@ -24,7 +24,7 @@ No auth bypass, no password management.
 - **Bulk check** — `GET /` or `GET /health` lists all targets by name only
 - **Config-driven** — YAML file (`zond.yml` by default, falls back to `zond.yaml`) or `ZOND_TARGETS` env var
 - **Per-target timeout** — configure probe timeouts individually (ms in YAML)
-- **Parallel probes** — every target probed at once, one goroutine per target
+- **Parallel probes** — up to 16 targets probed at the same time per request (bounded concurrency)
 - **Detached probe context** — client disconnect cannot poison fan-out results
 - **Tiny image** — ~10MB distroless Docker image, single static binary
 - **Single dep** — one external library (`go.yaml.in/yaml/v3`)

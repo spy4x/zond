@@ -15,6 +15,10 @@ import (
 // DefaultTimeout is the per-target probe timeout used when none is set.
 const DefaultTimeout = 5 * time.Second
 
+// maxConcurrentProbes caps the probes one CheckAll call keeps in flight, so a
+// large target list cannot open hundreds of sockets and goroutines at once.
+const maxConcurrentProbes = 16
+
 // Target is the minimum input to probe a single upstream.
 type Target struct {
 	Name    string
@@ -88,16 +92,19 @@ func (c *Checker) Check(ctx context.Context, name, url string, timeout time.Dura
 	}
 }
 
-// CheckAll probes every target in parallel and returns results in the
-// same order as the input slice. Failures are isolated — one bad target
-// never aborts the others.
+// CheckAll probes the targets in parallel, at most maxConcurrentProbes at a
+// time, and returns results in the same order as the input slice. Failures
+// are isolated — one bad target never aborts the others.
 func (c *Checker) CheckAll(ctx context.Context, targets []Target) []Result {
 	results := make([]Result, len(targets))
+	sem := make(chan struct{}, maxConcurrentProbes)
 	var wg sync.WaitGroup
 	for i, t := range targets {
+		sem <- struct{}{}
 		wg.Add(1)
 		go func(i int, t Target) {
 			defer wg.Done()
+			defer func() { <-sem }()
 			results[i] = c.Check(ctx, t.Name, t.URL, t.Timeout)
 		}(i, t)
 	}

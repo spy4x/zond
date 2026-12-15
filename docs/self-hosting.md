@@ -46,6 +46,19 @@ services:
           cpus: "0.1"
 ```
 
+### Stop grace period
+
+On `docker stop`, zond lets in-flight requests finish for the slowest target's `timeout` plus 5s,
+so 10s with the default timeouts. Docker kills the container after 10s by default. If any target's
+`timeout` is above `5000`, set `stop_grace_period` above that timeout plus 5s, or slow requests are
+cut off on shutdown:
+
+```yaml
+services:
+  zond:
+    stop_grace_period: 20s  # slowest target timeout: 10000 ms → 10s + 5s, with margin
+```
+
 ## Rate-limit `/health` at the proxy
 
 `/health` and `/` have no login, by design, and every request to them probes
